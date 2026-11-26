@@ -13,7 +13,7 @@ ai_service = AIService()
 
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=AI_MAX_MESSAGE_CHARS)
-    language: str = "en"
+    language: str = Field("en", max_length=10)
     context: Optional[dict] = None
 
 class ChatResponse(BaseModel):

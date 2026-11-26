@@ -5,16 +5,19 @@ from typing import Optional
 import os
 import shutil
 from datetime import datetime
+from app.core.config import settings
 from app.core.database import get_db
 from app.models.models import User
 from app.api.auth import oauth2_scheme
-from app.core.security import decode_access_token
-from app.core.security import create_access_token
+from app.core.security import issue_user_token, user_from_token, verify_password
+from fastapi.concurrency import run_in_threadpool
 from app.models.models import EmailVerification
 
-# Admin rights are partly tied to this address (see admin.verify_admin), so no
-# other account may switch to it.
-PROTECTED_EMAILS = {"riteshkumar90359@gmail.com"}
+# The owner address can grant admin once verified (see auth.is_admin_user),
+# so no other account may switch to it.
+PROTECTED_EMAILS = {settings.ADMIN_EMAIL.strip().lower()}
+# Placeholder password_hash of accounts created through Google sign-in.
+GOOGLE_ONLY_PASSWORD_HASH = "google_authenticated_user"
 
 router = APIRouter()
 
@@ -36,18 +39,15 @@ class UserUpdate(BaseModel):
     location: Optional[str] = Field(None, max_length=120)
     language: Optional[str] = Field(None, max_length=10)
     communityType: Optional[str] = Field(None, max_length=30)
+    # Required to change the email: a stolen login token alone must not be
+    # enough to move the account to another address (then reset its password).
+    currentPassword: Optional[str] = Field(None, max_length=128)
 
 async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
     """Get current authenticated user"""
-    payload = decode_access_token(token)
-    if not payload:
-        raise HTTPException(status_code=401, detail="Invalid authentication credentials")
-
-    email = payload.get("sub")
-    user = db.query(User).filter(User.email == email).first()
-
+    user = user_from_token(token, db)
     if not user:
-        raise HTTPException(status_code=401, detail="User not found (database may have reset)")
+        raise HTTPException(status_code=401, detail="Invalid authentication credentials")
 
     return user
 
@@ -56,12 +56,8 @@ async def get_current_user_optional(token: Optional[str] = Depends(oauth2_scheme
     if not token:
         return None
     try:
-        payload = decode_access_token(token)
-        if not payload:
-            return None
-        email = payload.get("sub")
-        return db.query(User).filter(User.email == email).first()
-    except:
+        return user_from_token(token, db)
+    except Exception:
         return None
 
 @router.get("/stats", response_model=StatsResponse)
@@ -166,6 +162,11 @@ async def update_user_info(
             if user_data.email != current_user.email:
                 if user_data.email.lower() in PROTECTED_EMAILS:
                     raise HTTPException(status_code=400, detail="Email already registered")
+                if current_user.password_hash == GOOGLE_ONLY_PASSWORD_HASH:
+                    raise HTTPException(status_code=400, detail="This account signs in with Google, so its email can't be changed here.")
+                if not user_data.currentPassword or not await run_in_threadpool(
+                        verify_password, user_data.currentPassword, current_user.password_hash):
+                    raise HTTPException(status_code=400, detail="Enter your current password to change your email.")
                 existing_user = db.query(User).filter(User.email == user_data.email).first()
                 if existing_user:
                     raise HTTPException(status_code=400, detail="Email already registered")
@@ -174,7 +175,7 @@ async def update_user_info(
                 # tied to the email, so issue a fresh one.
                 db.query(EmailVerification).filter(EmailVerification.user_id == current_user.id).delete()
                 current_user.google_email_verified = False
-                new_token = create_access_token(data={"sub": user_data.email})
+                new_token = issue_user_token(current_user)
 
         if user_data.phone is not None:
             current_user.phone = user_data.phone

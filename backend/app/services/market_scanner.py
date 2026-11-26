@@ -10,6 +10,7 @@ import requests
 from sqlalchemy import or_
 
 from app.core.config import settings
+from app.core.urls import safe_http_url
 from app.core.database import SessionLocal
 from app.models.models import LearningPlatform, Resource
 from app.services.email_service import email_service
@@ -80,7 +81,8 @@ class MarketScanner:
     @staticmethod
     def _add_resource(db, item: dict, additions: list[dict]) -> None:
         title = _text(item.get("title"), "New government opportunity")[:150]
-        link = _text(item.get("link"), "https://www.india.gov.in/")[:500]
+        # Feed links are shown as <a href>: only http(s), never javascript:/data:.
+        link = safe_http_url(_text(item.get("link")), "https://www.india.gov.in/")[:500]
         description = _text(item.get("description"), "Check the official source for eligibility and application details.")[:2000]
         if MarketScanner._existing(db, Resource, title, link):
             return

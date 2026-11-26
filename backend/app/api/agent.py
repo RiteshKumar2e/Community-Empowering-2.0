@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from typing import Optional, Dict, Any
 from app.core.database import get_db
 from app.models.models import User
-from app.core.security import decode_access_token
+from app.core.security import user_from_token
 from app.services.ai_service import AIService
 from app.services.search_service import search_service
 import json
@@ -26,20 +26,13 @@ async def get_current_user_from_token(
         return None
 
     try:
-        token = credentials.credentials
-        payload = decode_access_token(token)
-        if not payload:
-            return None
-
-        email = payload.get("sub")
-        user = db.query(User).filter(User.email == email).first()
-        return user
-    except:
+        return user_from_token(credentials.credentials, db)
+    except Exception:
         return None
 
 class AgentChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=AI_MAX_MESSAGE_CHARS)
-    language: str = "en"
+    language: str = Field("en", max_length=10)
     context: Optional[dict] = None
 
 class AgentChatResponse(BaseModel):

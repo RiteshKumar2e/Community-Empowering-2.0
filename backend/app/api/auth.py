@@ -9,7 +9,7 @@ from google.auth.transport import requests
 from app.core.config import settings
 from app.core.database import get_db
 from fastapi.concurrency import run_in_threadpool
-from app.core.security import verify_password, get_password_hash, create_access_token, hash_code, verify_code
+from app.core.security import verify_password, get_password_hash, hash_code, verify_code, issue_user_token, user_from_token
 from app.models.models import User, PasswordResetCode, EmailVerification
 from app.core.rate_limit import (
     login_limiter, register_limiter, password_reset_limiter, verification_limiter,
@@ -72,7 +72,7 @@ class GoogleLogin(BaseModel):
 
 class GoogleOTPVerify(BaseModel):
     email: EmailStr
-    otp: str
+    otp: str = Field(..., max_length=12)
 
 
 
@@ -88,9 +88,7 @@ VERIFY_MAX_ATTEMPTS = 5
 async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
     """Same check as app.api.users.get_current_user (users.py imports from this
     module, so importing it here would be circular)."""
-    from app.core.security import decode_access_token
-    payload = decode_access_token(token)
-    user = db.query(User).filter(User.email == payload.get("sub")).first() if payload else None
+    user = user_from_token(token, db)
     if not user:
         raise HTTPException(status_code=401, detail="Invalid authentication credentials")
     return user
@@ -105,6 +103,18 @@ def is_email_verified(user: User, db: Session) -> bool:
         return True
     row = db.query(EmailVerification).filter(EmailVerification.user_id == user.id).first()
     return bool(row and row.verified_at)
+
+
+def is_admin_user(user: Optional[User], db: Session) -> bool:
+    """Admin = the is_admin column, or the configured owner email once it has
+    been verified. The email alone is not enough: email verification is
+    optional, so whoever registered that address first would become admin."""
+    if user is None:
+        return False
+    if user.is_admin:
+        return True
+    owner = (settings.ADMIN_EMAIL or "").strip().lower()
+    return bool(owner) and (user.email or "").lower() == owner and is_email_verified(user, db)
 
 
 def _aware(dt):
@@ -209,16 +219,23 @@ async def register(user_data: UserRegister, background_tasks: BackgroundTasks, d
         "profileImage": new_user.profile_image,
         "emailVerified": False,
     }
+    token = issue_user_token(new_user)
     db.commit()
 
-    return {"token": create_access_token(data={"sub": user_out["email"]}), "user": user_out}
+    return {"token": token, "user": user_out}
+
+_DUMMY_PASSWORD_HASH = get_password_hash(secrets.token_urlsafe(16))
+
 
 @router.post("/login", response_model=dict, dependencies=[Depends(login_limiter)])
 async def login(user_data: UserLogin, db: Session = Depends(get_db)):
     """Login user"""
     user = db.query(User).filter(User.email == user_data.email).first()
 
-    if not user or not await run_in_threadpool(verify_password, user_data.password, user.password_hash):
+    # Hash against a dummy when the email is unknown, so the response time
+    # doesn't reveal which emails have accounts.
+    stored_hash = user.password_hash if user else _DUMMY_PASSWORD_HASH
+    if not await run_in_threadpool(verify_password, user_data.password, stored_hash) or not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password"
@@ -243,9 +260,10 @@ async def login(user_data: UserLogin, db: Session = Depends(get_db)):
         "emailVerified": is_email_verified(user, db)
     }
     user.last_login = datetime.now(timezone.utc)
+    token = issue_user_token(user)
     db.commit()
 
-    return {"token": create_access_token(data={"sub": user_out["email"]}), "user": user_out}
+    return {"token": token, "user": user_out}
 
 @router.post("/google-login", response_model=dict)
 async def google_login(google_data: GoogleLogin, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
@@ -306,8 +324,8 @@ async def google_login(google_data: GoogleLogin, background_tasks: BackgroundTas
         otp = email_service.generate_otp()
         otp_expiry = email_service.get_otp_expiry()
 
-        # Update user with OTP in one go
-        user.google_otp = otp
+        # Update user with OTP in one go (only its keyed hash is stored)
+        user.google_otp = hash_code(otp)
         user.google_otp_expiry = otp_expiry
 
         # Single commit for all changes
@@ -377,7 +395,7 @@ async def verify_google_otp(otp_data: GoogleOTPVerify, db: Session = Depends(get
 
         # Verify OTP. After OTP_MAX_FAILURES wrong guesses the code is destroyed,
         # so a 6-digit code can't be brute-forced.
-        if not secrets.compare_digest(str(user.google_otp), str(otp_data.otp)):
+        if not _google_otp_matches(otp_data.otp, user.google_otp):
             failures = otp_failures.get(user.id, 0) + 1
             otp_failures[user.id] = failures
             if failures >= OTP_MAX_FAILURES:
@@ -415,7 +433,7 @@ async def verify_google_otp(otp_data: GoogleOTPVerify, db: Session = Depends(get
             )
 
         # Create access token
-        access_token = create_access_token(data={"sub": user.email})
+        access_token = issue_user_token(user)
 
         print(f"🎉 Google login successful for: {mask_email(user.email)}")
 
@@ -449,6 +467,13 @@ async def verify_google_otp(otp_data: GoogleOTPVerify, db: Session = Depends(get
         )
 
 
+def _google_otp_matches(submitted: str, stored: str) -> bool:
+    if stored.startswith("hmac$"):
+        return verify_code(str(submitted), stored)
+    # Plain-text code issued before codes were hashed (expires within minutes).
+    return secrets.compare_digest(str(stored), str(submitted))
+
+
 class ResendOtpIn(BaseModel):
     email: EmailStr
 
@@ -479,8 +504,8 @@ async def resend_google_otp(email_data: ResendOtpIn, background_tasks: Backgroun
         otp = email_service.generate_otp()
         otp_expiry = email_service.get_otp_expiry()
 
-        # Update OTP in database
-        user.google_otp = otp
+        # Update OTP in database (only its keyed hash is stored)
+        user.google_otp = hash_code(otp)
         user.google_otp_expiry = otp_expiry
         db.commit()
 

@@ -9,6 +9,7 @@ import json
 from app.core.database import get_db
 from app.models.models import ForumCategory, ForumDiscussion, ForumReply, User, ForumLike, ForumView, ForumReplyLike, ForumReplyView
 from app.api.users import get_current_user, get_current_user_optional
+from app.api.auth import is_admin_user
 from app.core.rate_limit import forum_post_limiter
 
 router = APIRouter(prefix="/api/forum", tags=["forum"])
@@ -96,16 +97,16 @@ class ContributorResponse(BaseModel):
     points: int
 
 # Helper function to check if user is admin
-def is_admin(user: User) -> bool:
-    return user.is_admin or user.email == "riteshkumar90359@gmail.com"
+def is_admin(user: User, db: Session) -> bool:
+    return is_admin_user(user, db)
 
 
-def visible_email(viewer: Optional[User], author: Optional[User]) -> Optional[str]:
+def visible_email(viewer: Optional[User], author: Optional[User], db: Session) -> Optional[str]:
     """Forum lists are public: only the author themself or an admin may see
     an author's email (they used to be readable by anyone)."""
     if author is None or viewer is None:
         return None
-    return author.email if (viewer.id == author.id or is_admin(viewer)) else None
+    return author.email if (viewer.id == author.id or is_admin(viewer, db)) else None
 
 # Categories Endpoints
 @router.get("/categories", response_model=List[CategoryResponse])
@@ -142,7 +143,7 @@ async def create_category(
     current_user: User = Depends(get_current_user)
 ):
     """Create a new category (Admin only)"""
-    if not is_admin(current_user):
+    if not is_admin(current_user, db):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only admins can create categories"
@@ -161,7 +162,7 @@ async def delete_category(
     current_user: User = Depends(get_current_user)
 ):
     """Delete a category and all its contents (Admin only)"""
-    if not is_admin(current_user):
+    if not is_admin(current_user, db):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only admins can delete categories"
@@ -303,7 +304,7 @@ async def get_discussions(
             "created_at": disc.created_at,
             "updated_at": disc.updated_at,
             "user_name": disc.user.name if disc.user else "Unknown",
-            "user_email": visible_email(current_user, disc.user),
+            "user_email": visible_email(current_user, disc.user, db),
             "tags": tag_list,
             "reply_count": reply_count_map.get(disc.id, 0),
             "latest_reply": latest_info,
@@ -388,7 +389,7 @@ async def get_discussion(
         "created_at": discussion.created_at,
         "updated_at": discussion.updated_at,
         "user_name": user.name if user else "Unknown",
-        "user_email": visible_email(current_user, user),
+        "user_email": visible_email(current_user, user, db),
         "tags": tags,
         "reply_count": reply_count,
         "is_liked": is_liked if current_user else False
@@ -500,7 +501,7 @@ async def get_replies(
             "created_at": reply.created_at,
             "updated_at": reply.updated_at,
             "user_name": user.name if user else "Unknown",
-            "user_email": visible_email(current_user, user),
+            "user_email": visible_email(current_user, user, db),
             "is_liked": reply.id in liked_ids,
         })
     # Commit once, after the response data is built (reading the rows after a
@@ -577,7 +578,7 @@ async def get_forum_stats(
     }
 
     # Only admins can see total user count
-    if current_user and is_admin(current_user):
+    if current_user and is_admin(current_user, db):
         total_users = db.query(User).count()
         stats["total_users"] = total_users
 
@@ -722,7 +723,7 @@ async def pin_reply(
     discussion = db.query(ForumDiscussion).filter(ForumDiscussion.id == reply.discussion_id).first()
 
     # Authorized if admin or discussion author
-    if not (is_admin(current_user) or discussion.user_id == current_user.id):
+    if not (is_admin(current_user, db) or discussion.user_id == current_user.id):
         raise HTTPException(status_code=403, detail="Not authorized to pin this reply")
 
     # Toggle solution status

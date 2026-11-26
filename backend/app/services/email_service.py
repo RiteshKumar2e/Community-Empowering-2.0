@@ -11,6 +11,7 @@ load_dotenv()
 
 from app.core.config import settings
 from app.core.privacy import mask_email
+from app.core.urls import safe_http_url
 
 class EmailService:
     """
@@ -136,7 +137,7 @@ class EmailService:
     def _worker_send_feedback(self, user_name: str, user_email: str, category: str, rating: int, message: str):
         """Background worker for feedback delivery"""
         try:
-            subject = f"✨ New Feedback: {category} ({rating}/5 Stars)"
+            subject = f"✨ New Feedback: {' '.join((category or '').split())} ({rating}/5 Stars)"
             html_body = self._generate_feedback_html(user_name, user_email, category, rating, message)
             self._dispatch_api(self.admin_email, subject, html_body)
             print(f"✅ Feedback sent to admin from {mask_email(user_email)}")
@@ -358,11 +359,11 @@ class EmailService:
                                 <table width="100%" style="background-color: #f1f5f9; border-radius: 12px; padding: 16px;">
                                     <tr>
                                         <td style="padding-bottom: 8px;"><strong style="color: #475569;">Name:</strong></td>
-                                        <td style="padding-bottom: 8px; color: #1e293b;">{user_name}</td>
+                                        <td style="padding-bottom: 8px; color: #1e293b;">{escape(user_name or '')}</td>
                                     </tr>
                                     <tr>
                                         <td><strong style="color: #475569;">Email:</strong></td>
-                                        <td style="color: #6366f1;">{user_email}</td>
+                                        <td style="color: #6366f1;">{escape(user_email or '')}</td>
                                     </tr>
                                 </table>
                             </div>
@@ -372,7 +373,7 @@ class EmailService:
                                 <div style="display: flex; gap: 20px;">
                                     <div style="flex: 1; background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px;">
                                         <div style="font-size: 12px; color: #64748b;">Category</div>
-                                        <div style="font-size: 16px; font-weight: 600; color: #4f46e5;">{category}</div>
+                                        <div style="font-size: 16px; font-weight: 600; color: #4f46e5;">{escape(category or '')}</div>
                                     </div>
                                     <div style="flex: 1; background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px;">
                                         <div style="font-size: 12px; color: #64748b;">Rating</div>
@@ -384,7 +385,7 @@ class EmailService:
                             <div>
                                 <h3 style="margin: 0 0 16px 0; color: #64748b; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;">The Message</h3>
                                 <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px; color: #334155; line-height: 1.6; font-style: italic;">
-                                    "{message}"
+                                    "{escape(message or '')}"
                                 </div>
                             </div>
                         </td>
@@ -415,11 +416,11 @@ class EmailService:
         for item in items:
             items_html = items_html + f"""
             <div style="background-color: #f8fafc; border-left: 4px solid #10b981; border-radius: 8px; padding: 20px; margin-bottom: 20px;">
-                <h4 style="margin: 0 0 8px 0; color: #1e293b; font-size: 16px;">{item.get('title')}</h4>
-                <p style="margin: 0 0 10px 0; color: #64748b; font-size: 14px; line-height: 1.5;">{item.get('description', '')[:150]}...</p>
+                <h4 style="margin: 0 0 8px 0; color: #1e293b; font-size: 16px;">{escape(str(item.get('title') or ''))}</h4>
+                <p style="margin: 0 0 10px 0; color: #64748b; font-size: 14px; line-height: 1.5;">{escape(str(item.get('description') or '')[:150])}...</p>
                 <div style="display: flex; gap: 15px;">
-                    <span style="font-size: 12px; font-weight: 600; color: #4f46e5; text-transform: uppercase;">Category: {item.get('category')}</span>
-                    <a href="{item.get('link')}" style="font-size: 12px; font-weight: 600; color: #10b981; text-decoration: none;">Source →</a>
+                    <span style="font-size: 12px; font-weight: 600; color: #4f46e5; text-transform: uppercase;">Category: {escape(str(item.get('category') or ''))}</span>
+                    <a href="{escape(safe_http_url(item.get('link')))}" style="font-size: 12px; font-weight: 600; color: #10b981; text-decoration: none;">Source →</a>
                 </div>
             </div>
             """

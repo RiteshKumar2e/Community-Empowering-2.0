@@ -4,12 +4,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import func
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from typing import List, Optional
 from app.core.database import get_db
 from app.models.models import ContactMessage, User, Query, Enrollment, Course, Resource, LearningPlatform, Feedback, ForumDiscussion, ForumReply, ForumCategory, UserActivity, ForumLike, ForumView, ForumReplyLike, ForumReplyView, SavedScheme, EligibilityResult
 from app.services.market_scanner import market_scanner
+from app.core.urls import safe_http_url
 from app.api.users import get_current_user
+from app.api.auth import is_admin_user
 from datetime import datetime, timezone, timedelta
 from collections import Counter
 
@@ -30,6 +32,14 @@ class ResourceCreate(BaseModel):
     link: str
     isNew: bool = False
 
+    @field_validator("link")
+    @classmethod
+    def _http_link(cls, value: str) -> str:
+        # Shown to every user as <a href>: block javascript:/data: links.
+        if not safe_http_url(value):
+            raise ValueError("Link must start with http:// or https://")
+        return value.strip()
+
 class PlatformCreate(BaseModel):
     title: str
     description: str
@@ -41,6 +51,14 @@ class PlatformCreate(BaseModel):
     link: str
     features: List[str]
     isOfficial: bool = False
+
+    @field_validator("link")
+    @classmethod
+    def _http_link(cls, value: str) -> str:
+        # Shown to every user as <a href>: block javascript:/data: links.
+        if not safe_http_url(value):
+            raise ValueError("Link must start with http:// or https://")
+        return value.strip()
 
 # Short cache for /admin/overview. Only admins can read it; it is cleared by any
 # admin write (see verify_admin).
@@ -58,9 +76,9 @@ def _names_by_id(db: Session, model, ids, attr="name"):
     return {row_id: value for row_id, value in db.query(model.id, column).filter(model.id.in_(ids))}
 
 
-async def verify_admin(request: Request, current_user: User = Depends(get_current_user)):
+async def verify_admin(request: Request, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Verify that the current user is an admin"""
-    if not current_user.is_admin and current_user.email != 'riteshkumar90359@gmail.com':
+    if not is_admin_user(current_user, db):
         raise HTTPException(status_code=403, detail="Admin access required")
     if request.method != "GET":
         _overview_cache["data"] = None  # an admin is changing something

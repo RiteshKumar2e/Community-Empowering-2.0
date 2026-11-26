@@ -3,6 +3,7 @@ import { Search, Filter, ExternalLink, Building, Users, Briefcase, GraduationCap
 import api from '../services/api'
 import ScrollToTop from '../components/ScrollToTop'
 import '../styles/Resources.css'
+import { safeHref } from '../utils/safeUrl'
 
 const Resources = () => {
     const [resources, setResources] = useState([])
@@ -2012,7 +2013,7 @@ const Resources = () => {
 
                                 <div className="resource-actions">
                                     <a
-                                        href={resource.link}
+                                        href={safeHref(resource.link)}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="btn btn-primary btn-sm"

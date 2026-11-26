@@ -3,6 +3,7 @@ import { BookOpen, Play, ExternalLink, Clock, Award, Users, GraduationCap, Code,
 import api from '../services/api'
 import ScrollToTop from '../components/ScrollToTop'
 import '../styles/LearningHub.css'
+import { safeHref } from '../utils/safeUrl'
 
 const LearningHub = () => {
     const [platforms, setPlatforms] = useState([])
@@ -4322,7 +4323,7 @@ const LearningHub = () => {
 
                             <div className="platform-actions">
                                 <a
-                                    href={platform.link}
+                                    href={safeHref(platform.link)}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="btn btn-primary btn-sm"

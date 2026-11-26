@@ -41,7 +41,8 @@ SENT_CODES = {}
 def _no_real_email_and_fresh_limits(monkeypatch):
     monkeypatch.setattr(email_service, "send_otp", lambda email, code, purpose="google_login": SENT_CODES.__setitem__(email, code) or True)
     for limiter in (rate_limit.login_limiter, rate_limit.register_limiter, rate_limit.password_reset_limiter,
-                    rate_limit.forum_post_limiter, rate_limit.feedback_limiter):
+                    rate_limit.forum_post_limiter, rate_limit.feedback_limiter,
+                    rate_limit.otp_verify_limiter, rate_limit.verification_limiter):
         limiter._hits.clear()
     yield
 

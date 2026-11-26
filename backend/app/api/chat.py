@@ -7,7 +7,7 @@ from typing import List, Optional, Dict
 import json
 import datetime
 from app.core.database import get_db
-from app.core.security import decode_access_token
+from app.core.security import user_from_token
 from app.models.models import ChatMessage, User
 from app.api.users import get_current_user
 
@@ -48,8 +48,7 @@ async def websocket_endpoint(
     # Browsers can't set an Authorization header on WebSockets, so the JWT comes
     # as ?token=. Without this check anyone could connect as any user_id, send
     # messages in their name and read their private messages.
-    payload = decode_access_token(token) if token else None
-    user = db.query(User).filter(User.email == payload.get("sub")).first() if payload else None
+    user = user_from_token(token, db)
     if not user or user.id != user_id:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
@@ -137,6 +136,7 @@ async def get_chat_history(
     limit: int = 50
 ):
     """Fetch public messages and private messages involving the current user"""
+    limit = max(1, min(limit, 100))
     messages = db.query(ChatMessage).filter(
         (ChatMessage.is_private == False) | 
         (ChatMessage.sender_id == current_user.id) | 

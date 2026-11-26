@@ -9,6 +9,7 @@ import {
 import api from '../services/api'
 import AdminGrowthPanel from '../components/AdminGrowthPanel'
 import '../styles/AdminDashboard.css'
+import { safeHref } from '../utils/safeUrl'
 
 const AdminDashboard = () => {
     const { user } = useAuth()
@@ -755,7 +756,7 @@ const AdminDashboard = () => {
                                                 <p>{res.provider} • {res.category}</p>
                                             </div>
                                             <div className="item-actions">
-                                                <a href={res.link} target="_blank" rel="noreferrer" className="action-btn"><ExternalLink size={18} /></a>
+                                                <a href={safeHref(res.link)} target="_blank" rel="noreferrer" className="action-btn"><ExternalLink size={18} /></a>
                                                 <button onClick={() => handleDeleteResource(res.id)} className="action-btn delete"><Trash2 size={18} /></button>
                                             </div>
                                         </div>
@@ -776,7 +777,7 @@ const AdminDashboard = () => {
                                                 <p>{plat.provider} • {plat.level}</p>
                                             </div>
                                             <div className="item-actions">
-                                                <a href={plat.link} target="_blank" rel="noreferrer" className="action-btn"><ExternalLink size={18} /></a>
+                                                <a href={safeHref(plat.link)} target="_blank" rel="noreferrer" className="action-btn"><ExternalLink size={18} /></a>
                                                 <button onClick={() => handleDeletePlatform(plat.id)} className="action-btn delete"><Trash2 size={18} /></button>
                                             </div>
                                         </div>

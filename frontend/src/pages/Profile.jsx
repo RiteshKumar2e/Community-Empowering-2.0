@@ -53,8 +53,10 @@ const Profile = () => {
         phone: user?.phone || '',
         location: user?.location || '',
         language: user?.language || 'en',
-        communityType: user?.communityType || 'general'
+        communityType: user?.communityType || 'general',
+        currentPassword: ''
     })
+    const emailChanged = isEditing && formData.email.trim() !== (user?.email || '')
 
     const handleChange = (e) => {
         setFormData({
@@ -66,17 +68,21 @@ const Profile = () => {
     const handleSave = async () => {
         setLoading(true)
         try {
-            const { token, ...updated } = (await api.put('/users/me', formData)).data
+            const { currentPassword, ...profile } = formData
+            const payload = emailChanged ? { ...profile, currentPassword } : profile
+            const { token, ...updated } = (await api.put('/users/me', payload)).data
             // Changing the email issues a new login token (tokens are tied to the email).
             if (token) {
                 localStorage.setItem('token', token)
                 api.defaults.headers.common['Authorization'] = `Bearer ${token}`
             }
             updateUser({ ...user, ...updated })
+            setFormData((prev) => ({ ...prev, currentPassword: '' }))
             setIsEditing(false)
         } catch (error) {
             console.error('Failed to update profile:', error)
-            alert('Failed to update profile. Please try again.')
+            const detail = error?.response?.data?.detail
+            alert(typeof detail === 'string' ? detail : 'Failed to update profile. Please try again.')
         } finally {
             setLoading(false)
         }
@@ -217,6 +223,19 @@ const Profile = () => {
                                     />
                                 ) : (
                                     <p>{user?.email}</p>
+                                )}
+                                {emailChanged && (
+                                    <input
+                                        type="password"
+                                        name="currentPassword"
+                                        value={formData.currentPassword}
+                                        onChange={handleChange}
+                                        className="form-input"
+                                        placeholder="Current password (required to change email)"
+                                        autoComplete="current-password"
+                                        aria-label="Current password"
+                                        style={{ marginTop: '0.5rem' }}
+                                    />
                                 )}
                             </div>
 

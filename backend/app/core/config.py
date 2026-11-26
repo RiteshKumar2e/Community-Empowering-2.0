@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     SECRET_KEY: str = ""
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 30  # 30 days
+    # Accept old email-only tokens (see security.user_from_token). Set to
+    # false 30 days after deploying the account-bound tokens.
+    ACCEPT_LEGACY_TOKENS: bool = True
     
     # CORS
     ALLOWED_ORIGINS: List[str] = [
@@ -47,6 +50,9 @@ class Settings(BaseSettings):
     YOUTUBE_API_KEY: str = os.getenv("YOUTUBE_API_KEY", "")
     PIB_RSS_URL: str = "https://pib.gov.in/RssMain.aspx?ModId=6"
     MARKET_SCAN_INTERVAL_HOURS: int = 24
+    # Owner account. It counts as admin only once its email is verified, so
+    # nobody can claim admin by registering this address first.
+    ADMIN_EMAIL: str = "riteshkumar90359@gmail.com"
     GOOGLE_CLIENT_ID: str = "951248037202-s3mqg1q79rgodj93skft5r253rd3mkfd.apps.googleusercontent.com"
 
     def check_keys(self):

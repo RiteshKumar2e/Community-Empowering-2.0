@@ -19,6 +19,11 @@ def _model_is_gone(error: Exception) -> bool:
     return any(marker in text for marker in _GONE_MARKERS)
 
 
+def _context_value(value, fallback: str, limit: int = 60) -> str:
+    text = " ".join(str(value).split()) if isinstance(value, (str, int, float)) else ""
+    return text[:limit] or fallback
+
+
 class AIService:
     """AI Service with cascading fallback: Groq → Gemini"""
     
@@ -271,8 +276,10 @@ class AIService:
         
         # Add context if provided
         if context:
-            community_type = context.get("communityType", "general")
-            location = context.get("location", "")
+            # Client-supplied and placed in the system prompt: keep it to short
+            # single-line values so it can't carry extra instructions.
+            community_type = _context_value(context.get("communityType"), "general")
+            location = _context_value(context.get("location"), "")
             system_prompt += f"\n\nUser context: Community type: {community_type}, Location: {location}"
         
         # Phase 1: Try Groq (Primary)
