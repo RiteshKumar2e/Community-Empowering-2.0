@@ -145,11 +145,13 @@ async def unhandled_error(request: Request, exc: Exception):
     print(f"[ERROR] {request.method} {request.url.path}: {type(exc).__name__}: {exc}")
     return _error_response(request)
 
-# Ensure uploads directory exists
-os.makedirs("uploads/profiles", exist_ok=True)
-
-# Mount static files
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+# Ensure uploads directory exists. Never fatal: on a read-only filesystem
+# the API must still start (only photo uploads would be unavailable).
+try:
+    os.makedirs(os.path.join(settings.UPLOAD_ROOT, "profiles"), exist_ok=True)
+    app.mount("/uploads", StaticFiles(directory=settings.UPLOAD_ROOT), name="uploads")
+except OSError as exc:
+    print(f"[UPLOADS] Uploads disabled, folder not writable: {exc}")
 
 # CORS middleware
 app.add_middleware(

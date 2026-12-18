@@ -73,7 +73,9 @@ class Settings(BaseSettings):
             print("Please set these in your .env or Render environment variables.")
             print("!"*50 + "\n")
     
-    # File Upload
+    # File Upload. Vercel's app folder is read-only and only /tmp is writable
+    # (and wiped between instances), so uploads go there when running on Vercel.
+    UPLOAD_ROOT: str = "/tmp/uploads" if os.getenv("VERCEL") else "uploads"
     MAX_UPLOAD_SIZE: int = 10 * 1024 * 1024  # 10MB
     
     class Config:

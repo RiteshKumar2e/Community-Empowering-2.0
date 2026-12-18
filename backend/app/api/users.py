@@ -22,8 +22,11 @@ GOOGLE_ONLY_PASSWORD_HASH = "google_authenticated_user"
 router = APIRouter()
 
 # Directory for profile images
-UPLOAD_DIR = "uploads/profiles"
-os.makedirs(UPLOAD_DIR, exist_ok=True)
+UPLOAD_DIR = os.path.join(settings.UPLOAD_ROOT, "profiles")
+try:
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+except OSError as exc:  # read-only filesystem: the API still starts
+    print(f"[UPLOADS] Cannot create {UPLOAD_DIR}: {exc}")
 
 class StatsResponse(BaseModel):
     queriesCount: int
