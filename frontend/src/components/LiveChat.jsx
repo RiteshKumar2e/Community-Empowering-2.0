@@ -67,6 +67,11 @@ const LiveChat = () => {
         let socket = null;
         let isMounted = true;
         let reconnectTimeout = null;
+        // Back off and give up after a few failures in a row: hosts without
+        // WebSocket support (e.g. Vercel functions) would otherwise be retried
+        // every 3 s for as long as the page is open.
+        let failedAttempts = 0;
+        const MAX_FAILED_ATTEMPTS = 5;
 
         const connect = () => {
             if (!isMounted) return;
@@ -77,6 +82,7 @@ const LiveChat = () => {
             socket.onopen = () => {
                 if (isMounted) {
                     console.log('✅ WebSocket Connected');
+                    failedAttempts = 0;
                     ws.current = socket;
                 }
             };
@@ -97,9 +103,15 @@ const LiveChat = () => {
 
             socket.onclose = () => {
                 if (isMounted) {
-                    console.log('⚠️ WebSocket connection closed. Reconnecting in 3s...');
                     ws.current = null;
-                    reconnectTimeout = setTimeout(connect, 3000);
+                    failedAttempts += 1;
+                    if (failedAttempts > MAX_FAILED_ATTEMPTS) {
+                        console.warn('⚠️ Live chat unavailable: could not reach the server. Reload the page to retry.');
+                        return;
+                    }
+                    const delay = Math.min(3000 * 2 ** (failedAttempts - 1), 30000);
+                    console.log(`⚠️ WebSocket connection closed. Reconnecting in ${delay / 1000}s...`);
+                    reconnectTimeout = setTimeout(connect, delay);
                 }
             };
 

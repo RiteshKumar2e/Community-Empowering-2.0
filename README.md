@@ -1311,15 +1311,15 @@ python main.py
 - **Idle connections are replaced.** Turso closes idle streams (`stream not found`), so connections idle for more than 5 seconds are reopened automatically.
 - **Few round trips.** Use batched queries instead of one query per row. The admin dashboard loads through a single `/api/admin/overview` request for the same reason.
 
-#### **Keeping the Render free instance awake**
+#### **Uptime monitoring**
 
-A free Render instance sleeps after 15 minutes without traffic, and the next request can take 50+ seconds. Point an uptime monitor at the backend, not the frontend:
+The backend runs on Vercel (serverless functions, no sleeping instance to keep awake). To get alerted when it is down, point an uptime monitor at the backend, not the frontend:
 
 ```
-https://community-empowering-2-0.onrender.com/health
+https://community-empowering-2-0-myc2.vercel.app/health
 ```
 
-`/health` answers both GET and HEAD and does not touch the database. Keep the interval under 15 minutes (5 minutes works).
+`/health` answers both GET and HEAD and does not touch the database. A 5-minute interval is enough.
 
 ---
 

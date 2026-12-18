@@ -28,7 +28,7 @@ const MySchemesPanel = ({ communityType, onLoaded }) => {
     const recent = getRecentlyViewed().map(getScheme).filter(Boolean)
 
     const load = async () => {
-        // Render's free tier can take ~30s to wake up; don't spin forever.
+        // A cold backend can take a while to answer; don't spin forever.
         const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 25000))
         const [s, r] = await Promise.race([Promise.all([fetchSavedSchemes(), fetchEligibilityResults()]), timeout])
         setSaved(s)
